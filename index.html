@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SLC DILFS — December Dad Challenge</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #1a1a1a;
+    --muted: #6b6b6b;
+    --card: #f4f4f5;
+    --border: #d9d9de;
+    --accent: #2563eb;
+    --accent-fg: #ffffff;
+    --done: #15803d;
+    --cell-done: #dcfce7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121214;
+      --fg: #f2f2f3;
+      --muted: #a1a1aa;
+      --card: #1e1e21;
+      --border: #333338;
+      --accent: #3b82f6;
+      --accent-fg: #ffffff;
+      --done: #4ade80;
+      --cell-done: #14532d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.4;
+  }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 16px 14px 48px; }
+  h1 { font-size: 1.5rem; margin: 4px 0 2px; }
+  h2 { font-size: 1.05rem; margin: 22px 0 8px; }
+  .sub { color: var(--muted); font-size: 0.9rem; margin: 0 0 10px; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
+  nav a {
+    padding: 7px 12px; border: 1px solid var(--border); border-radius: 999px;
+    color: var(--fg); text-decoration: none; font-size: 0.9rem; background: var(--card);
+  }
+  nav a.active { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  .progress {
+    display: flex; gap: 10px; margin: 14px 0 4px;
+  }
+  .stat {
+    flex: 1; background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 10px 12px; text-align: center;
+  }
+  .stat .num { font-size: 1.35rem; font-weight: 700; }
+  .stat .lbl { font-size: 0.78rem; color: var(--muted); }
+  .month-items { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-top: 12px; }
+  .checkrow {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    padding: 10px 6px; background: none; border: none; border-bottom: 1px solid var(--border);
+    color: var(--fg); font-size: 1rem; text-align: left; cursor: pointer; min-height: 48px;
+  }
+  .checkrow:last-child { border-bottom: none; }
+  .box {
+    flex: 0 0 auto; width: 26px; height: 26px; border: 2px solid var(--muted);
+    border-radius: 7px; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 1rem; color: var(--accent-fg); background: transparent;
+  }
+  .checkrow.checked .box { background: var(--done); border-color: var(--done); }
+  .checkrow.checked .txt { text-decoration: line-through; color: var(--muted); }
+  .checkrow .mark { display: none; }
+  .dadchecks { display: flex; gap: 8px; align-items: center; padding: 8px 6px; }
+  .dadchecks .lbl { flex: 1; font-size: 1rem; }
+  .minibox {
+    width: 40px; height: 40px; border: 2px solid var(--muted); border-radius: 9px;
+    background: none; color: var(--accent-fg); font-size: 1.05rem; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .minibox.checked { background: var(--done); border-color: var(--done); }
+  .dow, .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+  .dow { margin-top: 16px; }
+  .dow div { text-align: center; font-size: 0.75rem; color: var(--muted); padding: 2px 0; }
+  .cell {
+    aspect-ratio: 1 / 1.05; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--card); color: var(--fg); cursor: pointer; padding: 4px 2px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  }
+  .cell.empty { background: transparent; border: none; cursor: default; }
+  .cell .d { font-weight: 700; font-size: 1rem; }
+  .cell .c { font-size: 0.72rem; color: var(--muted); }
+  .cell.full { background: var(--cell-done); }
+  .cell.selected { outline: 3px solid var(--accent); outline-offset: -1px; }
+  .cell.today .d { color: var(--accent); }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; margin-top: 14px; }
+  .panel h3 { margin: 8px 0 4px; font-size: 1rem; }
+  .toggle-row { display: flex; gap: 8px; padding: 10px 6px 12px; }
+  .toggle {
+    flex: 1; padding: 12px; border-radius: 10px; border: 2px solid var(--muted);
+    background: none; color: var(--fg); font-size: 1rem; cursor: pointer; min-height: 48px;
+  }
+  .toggle.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 700; }
+  .weekrow, .sumrow {
+    display: flex; justify-content: space-between; gap: 8px;
+    padding: 8px 4px; border-bottom: 1px solid var(--border); font-size: 0.95rem;
+  }
+  .weekrow:last-child, .sumrow:last-child { border-bottom: none; }
+  .weekrow .wk, .sumrow .nm { color: var(--muted); }
+  .sumrow .nm { color: var(--fg); font-weight: 600; }
+  .breakdown-dad { padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .breakdown-dad:last-child { border-bottom: none; }
+  .breakdown-dad .hd { display: flex; justify-content: space-between; font-weight: 600; }
+  .breakdown-dad .items { font-size: 0.9rem; margin-top: 4px; }
+  .breakdown-dad .items div { padding: 2px 0; }
+  .breakdown-dad .items .done-item { text-decoration: line-through; color: var(--muted); }
+  .breakdown-dad .items .done-item::before { content: "✓ "; color: var(--done); font-weight: 700; text-decoration: none; }
+  .breakdown-dad .lr { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+  .note {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px 16px; margin-top: 20px; text-align: center; color: var(--muted);
+  }
+  .err { color: #dc2626; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="title">SLC DILFS</h1>
+  <p class="sub">December Dad Challenge · December 2026</p>
+  <nav id="nav"></nav>
+  <main id="app"><p class="sub">Loading…</p></main>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+"use strict";
+
+// Fill in this config before deploy (Firebase console → Project settings → Your apps → Web app).
+const firebaseConfig = { apiKey: "AIzaSyBX9SHhLy5qv1EpNNd8o_rliLopuy-r4m8", authDomain: "tough-ivy-447819-m0.firebaseapp.com", projectId: "tough-ivy-447819-m0", storageBucket: "tough-ivy-447819-m0.firebasestorage.app", messagingSenderId: "561710058022", appId: "1:561710058022:web:a7ac63c2be4b6c936ef4e7" };
+
+const DADS = ["adam", "diego", "carlos", "derek"];
+const NAMES = { adam: "Adam", diego: "Diego", carlos: "Carlos", derek: "Derek" };
+const DAILY = [
+  { key: "phone",   label: "Phone away at meals & bath time" },
+  { key: "drink",   label: "No drink that costs you tomorrow" },
+  { key: "steps",   label: "10k steps" },
+  { key: "win",     label: "Find one win, however small" },
+  { key: "outside", label: "30 min outside" },
+  { key: "sleep",   label: "5+ hours sleep" }
+];
+const WEEKS = [ [1, 6], [7, 13], [14, 20], [21, 27], [28, 31] ];
+const WEEK_LABELS = ["Dec 1–6", "Dec 7–13", "Dec 14–20", "Dec 21–27", "Dec 28–31"];
+// December 2026: Dec 1 is a Tuesday, so in a Mon-first grid it sits in column 1 (Mon = 0).
+const FIRST_COL = 1;
+const DAYS_IN_MONTH = 31;
+
+const app = document.getElementById("app");
+const nav = document.getElementById("nav");
+const titleEl = document.getElementById("title");
+
+let db = null;
+let unsubscribes = [];
+let selectedDay = defaultSelectedDay();
+
+function defaultSelectedDay() {
+  const now = new Date();
+  if (now.getFullYear() === 2026 && now.getMonth() === 11) return now.getDate();
+  return 1;
+}
+
+function teardown() {
+  unsubscribes.forEach(function (u) { try { u(); } catch (e) {} });
+  unsubscribes = [];
+}
+
+/* ---------- state helpers (checkedKeys is a string array) ---------- */
+
+function keySet(keys) { return new Set(keys || []); }
+function has(set, key) { return set.has(key); }
+function dayKey(day, item) { return "day-" + day + "-" + item; }
+
+function dailyCount(set, day) {
+  let n = 0;
+  DAILY.forEach(function (it) { if (has(set, dayKey(day, it.key))) n++; });
+  return n;
+}
+function totalDailyItems(set) {
+  let n = 0;
+  for (let d = 1; d <= DAYS_IN_MONTH; d++) n += dailyCount(set, d);
+  return n;
+}
+function fullDays(set) {
+  let n = 0;
+  for (let d = 1; d <= DAYS_IN_MONTH; d++) if (dailyCount(set, d) === 6) n++;
+  return n;
+}
+function streak(set) {
+  const now = new Date();
+  // Before Dec 1, 2026 there is no streak.
+  if (now.getFullYear() < 2026 || (now.getFullYear() === 2026 && now.getMonth() < 11)) return 0;
+  let anchor;
+  if (now.getFullYear() === 2026 && now.getMonth() === 11) anchor = now.getDate();
+  else anchor = DAYS_IN_MONTH; // after December: cap at Dec 31
+  if (anchor > DAYS_IN_MONTH) anchor = DAYS_IN_MONTH;
+  // Anchor on today if it is fully checked, otherwise on yesterday.
+  if (dailyCount(set, anchor) !== 6) anchor -= 1;
+  let n = 0;
+  while (anchor >= 1 && dailyCount(set, anchor) === 6) { n++; anchor--; }
+  return n;
+}
+function weekCount(set, weekIdx, item) {
+  const range = WEEKS[weekIdx];
+  let n = 0;
+  for (let d = range[0]; d <= range[1]; d++) if (has(set, dayKey(d, item))) n++;
+  return n;
+}
+function dadCheckins(set) {
+  let n = 0;
+  for (let i = 0; i < 4; i++) if (has(set, "month-dad-" + i)) n++;
+  return n;
+}
+
+/* ---------- rendering helpers ---------- */
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+function gridHTML(countForDay, maxForDay) {
+  let html = '<div class="dow"><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div><div class="grid">';
+  for (let i = 0; i < FIRST_COL; i++) html += '<div class="cell empty"></div>';
+  const now = new Date();
+  const isToday = function (d) { return now.getFullYear() === 2026 && now.getMonth() === 11 && now.getDate() === d; };
+  for (let d = 1; d <= DAYS_IN_MONTH; d++) {
+    const c = countForDay(d);
+    const cls = ["cell"];
+    if (c === maxForDay) cls.push("full");
+    if (d === selectedDay) cls.push("selected");
+    if (isToday(d)) cls.push("today");
+    html += '<button class="' + cls.join(" ") + '" data-day="' + d + '" aria-label="December ' + d + '">' +
+      '<span class="d">' + d + '</span><span class="c">' + c + '/' + maxForDay + '</span></button>';
+  }
+  html += "</div>";
+  return html;
+}
+function bindGrid(onPick) {
+  app.querySelectorAll(".cell[data-day]").forEach(function (el) {
+    el.addEventListener("click", function () {
+      selectedDay = parseInt(el.getAttribute("data-day"), 10);
+      onPick();
+    });
+  });
+}
+function checkrowHTML(key, label, checked, dataAttr) {
+  return '<button class="checkrow' + (checked ? " checked" : "") + '" ' + dataAttr + ' data-key="' + esc(key) + '">' +
+    '<span class="box">' + (checked ? "✓" : "") + '</span>' +
+    '<span class="txt">' + esc(label) + "</span></button>";
+}
+
+/* ---------- individual view ---------- */
+
+function renderIndividual(dadId) {
+  titleEl.textContent = NAMES[dadId];
+  let keys = [];
+  let set = keySet(keys);
+
+  function draw() {
+    set = keySet(keys);
+    let html = "";
+    html += '<div class="progress">' +
+      '<div class="stat"><div class="num">' + fullDays(set) + '/31</div><div class="lbl">days fully checked</div></div>' +
+      '<div class="stat"><div class="num">' + streak(set) + '</div><div class="lbl">day streak</div></div></div>';
+
+    // Month items
+    html += '<div class="month-items">';
+    html += checkrowHTML("month-date-night", "Plan one date night", has(set, "month-date-night"), 'data-scope="month"');
+    html += '<div class="dadchecks"><span class="lbl">Check in on other dads</span>';
+    for (let i = 0; i < 4; i++) {
+      const k = "month-dad-" + i;
+      const on = has(set, k);
+      html += '<button class="minibox' + (on ? " checked" : "") + '" data-scope="month" data-key="' + k + '" aria-label="Dad check-in ' + (i + 1) + '">' + (on ? "✓" : "") + "</button>";
+    }
+    html += "</div></div>";
+
+    // Calendar grid
+    html += gridHTML(function (d) { return dailyCount(set, d); }, 6);
+
+    // Selected day panel
+    const d = selectedDay;
+    html += '<div class="panel"><h3>' + dayHeading(d) + " · " + dailyCount(set, d) + "/6</h3>";
+    DAILY.forEach(function (it) {
+      const k = dayKey(d, it.key);
+      html += checkrowHTML(k, it.label, has(set, k), 'data-scope="day"');
+    });
+    html += '<div class="toggle-row">' +
+      '<button class="toggle' + (has(set, dayKey(d, "lift")) ? " on" : "") + '" data-scope="day" data-key="' + dayKey(d, "lift") + '">🏋️ Lift</button>' +
+      '<button class="toggle' + (has(set, dayKey(d, "run")) ? " on" : "") + '" data-scope="day" data-key="' + dayKey(d, "run") + '">🏃 Run</button></div>';
+    html += "</div>";
+
+    // Weekly rows
+    html += "<h2>This week / weeks</h2>";
+    WEEKS.forEach(function (w, i) {
+      html += '<div class="weekrow"><span class="wk">' + WEEK_LABELS[i] + '</span>' +
+        '<span>Lift ' + weekCount(set, i, "lift") + '/2</span>' +
+        '<span>Run ' + weekCount(set, i, "run") + '/2</span></div>';
+    });
+
+    app.innerHTML = html;
+
+    app.querySelectorAll("[data-key]").forEach(function (el) {
+      if (el.classList.contains("cell")) return;
+      el.addEventListener("click", function () { toggle(dadId, el.getAttribute("data-key")); });
+    });
+    bindGrid(draw);
+  }
+
+  draw();
+  if (db) {
+    const unsub = db.collection("dads").doc(dadId).onSnapshot(function (snap) {
+      keys = snap.exists ? (snap.data().checkedKeys || []) : [];
+      draw();
+    }, function (err) {
+      app.innerHTML = '<div class="note err">Could not load data: ' + esc(err.message) + "</div>";
+    });
+    unsubscribes.push(unsub);
+  }
+}
+
+function dayHeading(d) {
+  const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const dt = new Date(2026, 11, d);
+  return names[dt.getDay()] + ", Dec " + d;
+}
+
+function toggle(dadId, key) {
+  if (!db || !key) return;
+  const ref = db.collection("dads").doc(dadId);
+  // Read the current state from the DOM-free cache: do a get, then union/remove.
+  ref.get().then(function (snap) {
+    const keys = snap.exists ? (snap.data().checkedKeys || []) : [];
+    const isOn = keys.indexOf(key) >= 0;
+    const FV = firebase.firestore.FieldValue;
+    if (isOn) {
+      return ref.set({ checkedKeys: FV.arrayRemove(key) }, { merge: true });
+    }
+    return ref.set({ checkedKeys: FV.arrayUnion(key) }, { merge: true });
+  }).catch(function (err) {
+    console.error("toggle failed", err);
+  });
+}
+
+/* ---------- roll-up view ---------- */
+
+function renderRollup() {
+  titleEl.textContent = "SLC DILFS";
+  const state = {}; // dadId -> checkedKeys array
+  DADS.forEach(function (id) { state[id] = []; });
+
+  function setFor(id) { return keySet(state[id]); }
+
+  function draw() {
+    let html = "";
+
+    // Combined month totals
+    let dateNights = 0, checkins = 0;
+    DADS.forEach(function (id) {
+      const s = setFor(id);
+      if (has(s, "month-date-night")) dateNights++;
+      checkins += dadCheckins(s);
+    });
+    html += '<div class="progress">' +
+      '<div class="stat"><div class="num">' + dateNights + '/4</div><div class="lbl">date nights planned</div></div>' +
+      '<div class="stat"><div class="num">' + checkins + '/16</div><div class="lbl">dad check-ins</div></div></div>';
+
+    // Combined grid: sum of the four dads' daily checks per day, out of 24
+    html += gridHTML(function (d) {
+      let n = 0;
+      DADS.forEach(function (id) { n += dailyCount(setFor(id), d); });
+      return n;
+    }, 24);
+
+    // Selected day breakdown
+    const d = selectedDay;
+    let dayTotal = 0;
+    DADS.forEach(function (id) { dayTotal += dailyCount(setFor(id), d); });
+    html += '<div class="panel"><h3>' + dayHeading(d) + " · " + dayTotal + "/24</h3>";
+    DADS.forEach(function (id) {
+      const s = setFor(id);
+      html += '<div class="breakdown-dad"><div class="hd"><span>' + NAMES[id] + '</span><span>' + dailyCount(s, d) + '/6</span></div><div class="items">';
+      DAILY.forEach(function (it) {
+        const on = has(s, dayKey(d, it.key));
+        html += '<div class="' + (on ? "done-item" : "") + '">' + esc(it.label) + "</div>";
+      });
+      html += '</div><div class="lr">Lift: ' + (has(s, dayKey(d, "lift")) ? "✓ done" : "—") +
+        " · Run: " + (has(s, dayKey(d, "run")) ? "✓ done" : "—") + "</div></div>";
+    });
+    html += "</div>";
+
+    // Weekly combined totals out of 8
+    html += "<h2>Weekly totals (all four dads)</h2>";
+    WEEKS.forEach(function (w, i) {
+      let lift = 0, run = 0;
+      DADS.forEach(function (id) {
+        lift += weekCount(setFor(id), i, "lift");
+        run += weekCount(setFor(id), i, "run");
+      });
+      html += '<div class="weekrow"><span class="wk">' + WEEK_LABELS[i] + '</span>' +
+        '<span>Lift ' + lift + '/8</span><span>Run ' + run + '/8</span></div>';
+    });
+
+    // Per-dad summary
+    html += "<h2>Standings</h2>";
+    DADS.forEach(function (id) {
+      const s = setFor(id);
+      html += '<div class="sumrow"><span class="nm">' + NAMES[id] + '</span>' +
+        '<span>' + fullDays(s) + '/31 days</span>' +
+        '<span>streak ' + streak(s) + '</span>' +
+        '<span>' + totalDailyItems(s) + '/186 items</span></div>';
+    });
+
+    app.innerHTML = html;
+    bindGrid(draw);
+  }
+
+  draw();
+  if (db) {
+    const unsub = db.collection("dads").onSnapshot(function (snap) {
+      snap.forEach(function (doc) {
+        if (DADS.indexOf(doc.id) >= 0) state[doc.id] = doc.data().checkedKeys || [];
+      });
+      draw();
+    }, function (err) {
+      app.innerHTML = '<div class="note err">Could not load data: ' + esc(err.message) + "</div>";
+    });
+    unsubscribes.push(unsub);
+  }
+}
+
+/* ---------- routing & boot ---------- */
+
+function renderNav(route) {
+  const links = [{ hash: "#/", label: "SLC DILFS" }].concat(DADS.map(function (id) {
+    return { hash: "#/" + id, label: NAMES[id] };
+  }));
+  nav.innerHTML = links.map(function (l) {
+    return '<a href="' + l.hash + '"' + (l.hash === route ? ' class="active"' : "") + ">" + l.label + "</a>";
+  }).join("");
+}
+
+function route() {
+  teardown();
+  const hash = location.hash || "#/";
+  renderNav(hash);
+  if (hash === "#/" || hash === "#" || hash === "") { renderRollup(); return; }
+  const id = hash.replace("#/", "").replace(/\/$/, "");
+  if (DADS.indexOf(id) >= 0) { renderIndividual(id); return; }
+  renderRollup();
+}
+
+window.addEventListener("hashchange", route);
+
+if (!firebaseConfig.projectId) {
+  renderNav(location.hash || "#/");
+  titleEl.textContent = "SLC DILFS";
+  app.innerHTML = '<div class="note">This tracker is not configured yet. ' +
+    "The Firebase config in index.html needs to be filled in before the calendars can load.</div>";
+} else {
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.firestore();
+  route();
+}
+</script>
+</body>
+</html>
