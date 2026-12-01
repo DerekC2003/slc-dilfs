@@ -121,6 +121,14 @@
     padding: 18px 16px; margin-top: 20px; text-align: center; color: var(--muted);
   }
   .err { color: #dc2626; }
+  .win-entry { padding: 10px 6px 12px; }
+  .win-entry input {
+    width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--fg); font-size: 1rem; font-family: inherit;
+  }
+  .wins { border-top: 1px solid var(--border); margin-top: 6px; padding: 4px 0 8px; }
+  .win-line { padding: 4px 0; font-size: 0.98rem; }
+  .win-line .win-name { font-weight: 700; }
 </style>
 </head>
 <body>
@@ -181,12 +189,14 @@ function cacheRead(dadId) {
   try {
     const raw = localStorage.getItem(CACHE_PREFIX + dadId);
     if (!raw) return null;
-    const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? arr : null;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return { keys: parsed, wins: {} };
+    if (parsed && typeof parsed === "object") return { keys: parsed.k || [], wins: parsed.w || {} };
+    return null;
   } catch (e) { return null; }
 }
-function cacheWrite(dadId, keys) {
-  try { localStorage.setItem(CACHE_PREFIX + dadId, JSON.stringify(keys || [])); } catch (e) {}
+function cacheWrite(dadId, keys, wins) {
+  try { localStorage.setItem(CACHE_PREFIX + dadId, JSON.stringify({ k: keys || [], w: wins || {} })); } catch (e) {}
 }
 
 /* ---------- state helpers (checkedKeys is a string array) ---------- */
@@ -279,8 +289,10 @@ function checkrowHTML(key, label, checked, dataAttr) {
 function renderIndividual(dadId) {
   titleEl.textContent = NAMES[dadId];
   const cached = cacheRead(dadId);
-  let keys = cached || [];
+  let keys = cached ? cached.keys : [];
+  let wins = cached ? cached.wins : {};
   let loaded = !!cached;
+  let winEditing = false;
   let set = keySet(keys);
 
   function draw() {
@@ -312,6 +324,10 @@ function renderIndividual(dadId) {
       const k = dayKey(d, it.key);
       html += checkrowHTML(k, it.label, has(set, k), 'data-scope="day"');
     });
+    if (has(set, dayKey(d, "win"))) {
+      html += '<div class="win-entry"><input type="text" id="winInput" maxlength="140" placeholder="What was the win?" value="' +
+        esc(wins[String(d)] || "") + '" aria-label="Win for December ' + d + '"></div>';
+    }
     html += '<div class="toggle-row">' +
       '<button class="toggle' + (has(set, dayKey(d, "lift")) ? " on" : "") + '" data-scope="day" data-key="' + dayKey(d, "lift") + '">🏋️ Lift</button>' +
       '<button class="toggle' + (has(set, dayKey(d, "run")) ? " on" : "") + '" data-scope="day" data-key="' + dayKey(d, "run") + '">🏃 Run</button></div>';
@@ -331,6 +347,20 @@ function renderIndividual(dadId) {
       if (el.classList.contains("cell")) return;
       el.addEventListener("click", function () { toggle(dadId, el.getAttribute("data-key")); });
     });
+    const winInput = document.getElementById("winInput");
+    if (winInput) {
+      winInput.addEventListener("focus", function () { winEditing = true; });
+      winInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); winInput.blur(); }
+      });
+      winInput.addEventListener("blur", function () {
+        winEditing = false;
+        const val = winInput.value.trim();
+        if (val) wins[String(d)] = val; else delete wins[String(d)];
+        cacheWrite(dadId, keys, wins);
+        saveWin(dadId, d, val);
+      });
+    }
     bindGrid(draw);
   }
 
@@ -338,9 +368,10 @@ function renderIndividual(dadId) {
   if (db) {
     const unsub = db.collection("dads").doc(dadId).onSnapshot(function (snap) {
       keys = snap.exists ? (snap.data().checkedKeys || []) : [];
+      wins = snap.exists ? (snap.data().wins || {}) : {};
       loaded = true;
-      cacheWrite(dadId, keys);
-      draw();
+      cacheWrite(dadId, keys, wins);
+      if (!winEditing) draw();
     }, function (err) {
       app.innerHTML = '<div class="note err">Could not load data: ' + esc(err.message) + "</div>";
     });
@@ -371,19 +402,36 @@ function toggle(dadId, key) {
   });
 }
 
+function saveWin(dadId, day, text) {
+  if (!db) return;
+  const ref = db.collection("dads").doc(dadId);
+  const val = String(text || "").trim();
+  const update = {};
+  if (val) update["wins." + day] = val;
+  else update["wins." + day] = firebase.firestore.FieldValue.delete();
+  ref.update(update).catch(function () {
+    // Doc may not exist yet; create it with the win set.
+    if (val) {
+      const w = {};
+      w[String(day)] = val;
+      ref.set({ wins: w }, { merge: true }).catch(function (err) { console.error("saveWin failed", err); });
+    }
+  });
+}
+
 /* ---------- roll-up view ---------- */
 
 function renderRollup() {
   titleEl.textContent = "SLC DILFS";
-  const state = {}; // dadId -> checkedKeys array
+  const state = {}; // dadId -> { keys: [...], wins: {day: text} }
   let anyLoaded = false;
   DADS.forEach(function (id) {
     const cached = cacheRead(id);
-    state[id] = cached || [];
+    state[id] = cached ? { keys: cached.keys, wins: cached.wins } : { keys: [], wins: {} };
     if (cached) anyLoaded = true;
   });
 
-  function setFor(id) { return keySet(state[id]); }
+  function setFor(id) { return keySet(state[id].keys); }
 
   function draw() {
     if (!anyLoaded) { app.innerHTML = '<p class="sub">Loading…</p>'; return; }
@@ -422,6 +470,14 @@ function renderRollup() {
       html += '</div><div class="lr">Lift: ' + (has(s, dayKey(d, "lift")) ? "✓ done" : "—") +
         " · Run: " + (has(s, dayKey(d, "run")) ? "✓ done" : "—") + "</div></div>";
     });
+    const winLines = [];
+    DADS.forEach(function (id) {
+      const w = (state[id].wins || {})[String(d)];
+      if (w && has(setFor(id), dayKey(d, "win"))) {
+        winLines.push('<div class="win-line"><span class="win-name">' + NAMES[id] + "</span> — " + esc(w) + "</div>");
+      }
+    });
+    if (winLines.length) html += '<div class="wins"><h3>Wins</h3>' + winLines.join("") + "</div>";
     html += "</div>";
 
     // Weekly combined totals out of 8
@@ -455,8 +511,8 @@ function renderRollup() {
     const unsub = db.collection("dads").onSnapshot(function (snap) {
       snap.forEach(function (doc) {
         if (DADS.indexOf(doc.id) >= 0) {
-          state[doc.id] = doc.data().checkedKeys || [];
-          cacheWrite(doc.id, state[doc.id]);
+          state[doc.id] = { keys: doc.data().checkedKeys || [], wins: doc.data().wins || {} };
+          cacheWrite(doc.id, state[doc.id].keys, state[doc.id].wins);
         }
       });
       anyLoaded = true;
